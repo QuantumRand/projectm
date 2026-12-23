@@ -51,6 +51,8 @@ add_library(MilkdropPreset OBJECT
         CustomWaveform.hpp
         DarkenCenter.cpp
         DarkenCenter.hpp
+        DoublePreset.cpp
+        DoublePreset.hpp
         EvalLibMutex.cpp
         Factory.cpp
         Factory.hpp

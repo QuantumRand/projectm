@@ -4,7 +4,6 @@
 #include <fstream>
 #include <functional>
 #include <sstream>
-#include <vector>
 
 namespace libprojectM {
 namespace MilkdropPreset {
@@ -15,7 +14,7 @@ auto PresetFileParser::Read(const std::string& presetFile) -> bool
     return Read(presetStream);
 }
 
-auto PresetFileParser::Read(std::istream& presetStream) -> bool
+auto PresetFileParser::ReadText(std::istream& presetStream, std::string& text) -> bool
 {
     if (!presetStream.good())
     {
@@ -31,10 +30,19 @@ auto PresetFileParser::Read(std::istream& presetStream) -> bool
         return false;
     }
 
-    std::vector<char> presetFileContents(fileSize);
-    presetStream.read(presetFileContents.data(), fileSize);
+    text.resize(static_cast<size_t>(fileSize));
+    if (!text.empty())
+    {
+        presetStream.read(&text[0], fileSize);
+    }
 
-    if (presetStream.fail() || presetStream.bad())
+    return presetStream.good() && text.find('\0') == std::string::npos;
+}
+
+auto PresetFileParser::Read(std::istream& presetStream) -> bool
+{
+    std::string presetFileContents;
+    if (!ReadText(presetStream, presetFileContents))
     {
         return false;
     }
@@ -62,9 +70,6 @@ auto PresetFileParser::Read(std::istream& presetStream) -> bool
                 startPos = pos + 1;
                 break;
 
-            case '\0':
-                // Null char is not expected. Could be a random binary file.
-                return false;
         }
 
         ++pos;

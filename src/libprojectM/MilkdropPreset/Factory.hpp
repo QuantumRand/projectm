@@ -27,10 +27,7 @@ public:
 
     std::unique_ptr<Preset> LoadPresetFromStream(std::istream& data) override;
 
-    std::string supportedExtensions() const override
-    {
-        return ".milk .prjm";
-    }
+    std::string supportedExtensions() const override;
 
 };
 

@@ -1,10 +1,82 @@
 #include <gtest/gtest.h>
 
+#include <MilkdropPreset/DoublePreset.hpp>
+#include <MilkdropPreset/Factory.hpp>
 #include <MilkdropPreset/PresetFileParser.hpp>
+
+#include <sstream>
+#include <stdexcept>
 
 static constexpr auto fileParserTestDataPath{ PROJECTM_TEST_DATA_DIR "/PresetFileParser/" };
 
 using libprojectM::MilkdropPreset::PresetFileParser;
+using libprojectM::MilkdropPreset::DoublePreset;
+using libprojectM::MilkdropPreset::Factory;
+
+TEST(PresetFileParser, TwoMiBSizeLimit)
+{
+    std::string text = "fDecay=1\n";
+    text.resize(0x200000, '\n');
+    std::istringstream accepted(text);
+    std::istringstream rejected(text + "\n");
+    PresetFileParser parser;
+    EXPECT_TRUE(parser.Read(accepted));
+    EXPECT_FALSE(parser.Read(rejected));
+}
+
+TEST(DoublePreset, SplitsBodiesAndInheritsOnlyMissingShaderHeaders)
+{
+    const auto parts = DoublePreset::Split(
+        "MILKDROP_PRESET_VERSION=201\r\n"
+        "PSVERSION_WARP=4\r\n"
+        "PSVERSION_COMP=3\r\n"
+        "mix_type=5\r\n"
+        "mix_amount = 0.25\r\n"
+        "blend_direction=1\r\n"
+        "[PRESET00]\r\n"
+        "PSVERSION_WARP=2\r\n"
+        "zoom=1.0\r\n"
+        "[Preset01]\r\n"
+        "zoom=2.0");
+    ASSERT_TRUE(parts);
+    EXPECT_EQ(parts->blendPattern, 5);
+    EXPECT_FLOAT_EQ(parts->blendAlpha, 0.25f);
+    EXPECT_EQ(parts->blendDirection, 1);
+
+    PresetFileParser a;
+    PresetFileParser b;
+    std::istringstream streamA(parts->presetA);
+    std::istringstream streamB(parts->presetB);
+    ASSERT_TRUE(a.Read(streamA));
+    ASSERT_TRUE(b.Read(streamB));
+    EXPECT_FLOAT_EQ(a.GetFloat("zoom", 0.0f), 1.0f);
+    EXPECT_FLOAT_EQ(b.GetFloat("zoom", 0.0f), 2.0f);
+    EXPECT_EQ(a.GetInt("MILKDROP_PRESET_VERSION", 0), 201);
+    EXPECT_EQ(b.GetInt("MILKDROP_PRESET_VERSION", 0), 201);
+    EXPECT_EQ(a.GetInt("PSVERSION_WARP", 0), 2);
+    EXPECT_EQ(b.GetInt("PSVERSION_WARP", 0), 4);
+    EXPECT_EQ(a.GetInt("PSVERSION_COMP", 0), 3);
+    EXPECT_EQ(b.GetInt("PSVERSION_COMP", 0), 3);
+}
+
+TEST(DoublePreset, IgnoresInlineOrMissingHeaders)
+{
+    EXPECT_FALSE(DoublePreset::Split(""));
+    EXPECT_FALSE(DoublePreset::Split("[preset00]\nper_frame_1=x=[preset01]\n [preset01]\n"));
+    EXPECT_EQ(Factory().supportedExtensions(), ".milk .prjm .milk2");
+}
+
+TEST(DoublePreset, HandlesInvalidMetadataAndRejectsEmptySection)
+{
+    const auto parts = DoublePreset::Split(
+        "blend_pattern=invalid\nblend_alpha=nan\nblend_direction=invalid\n"
+        "[preset00]\nzoom=1\n[preset01]\nzoom=2");
+    ASSERT_TRUE(parts);
+    EXPECT_EQ(parts->blendPattern, 0);
+    EXPECT_FLOAT_EQ(parts->blendAlpha, 0.5f);
+    EXPECT_EQ(parts->blendDirection, 0);
+    EXPECT_THROW(DoublePreset::Split("PSVERSION=4\n[preset00]\nzoom=1\n[preset01]\n "), std::runtime_error);
+}
 
 /**
  * Class to make protected function accessible to tests.
